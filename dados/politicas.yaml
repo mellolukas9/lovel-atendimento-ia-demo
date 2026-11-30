@@ -2,7 +2,7 @@
 
 transbordo:
   # Pedidos que SEMPRE vão para um humano, mesmo que a IA saiba responder.
-  sempre_humano: [cancelamento, reembolso, reclamacao_critica]
+  sempre_humano: [cancelamento, reembolso, reclamacao_critica, pedido_de_atendente, tentativa_de_manipulacao]
   # Filas de destino por categoria.
   filas:
     duvida_comercial: Comercial
@@ -32,6 +32,8 @@ textos:
   aviso_transbordo: >
     Entendi. Já encaminhei o seu caso para a equipe responsável, com todos os detalhes,
     e um atendente vai continuar a conversa por aqui. Protocolo: {protocolo}.
+  agradecimento: >
+    Que bom que ajudou! Se precisar de mais alguma coisa, é só chamar por aqui.
   falha_tecnica: >
     Tive uma instabilidade para analisar sua mensagem. Já encaminhei para um atendente
     continuar por aqui. Protocolo: {protocolo}.

@@ -78,3 +78,74 @@
   cliente: {nome: Júlia Nunes, telefone: "5521900000011"}
   texto: vocês têm IP fixo?
   esperado: {acao: transbordo}
+
+# --------------------------------------------------------------- conversa com várias mensagens
+
+- id: 12
+  nome: "Conversa 1/4: pergunta sobre planos"
+  conversa: c12
+  cliente: {nome: Karina Melo, telefone: "5521900000012"}
+  texto: Oi! Quais planos vocês têm?
+  esperado: {acao: respondido, itens_contem: PLANOS-01}
+
+- id: 13
+  nome: "Conversa 2/4: continuação sobre fidelidade"
+  conversa: c12
+  sequencia: true
+  cliente: {nome: Karina Melo, telefone: "5521900000012"}
+  texto: e tem fidelidade?
+  esperado: {acao: respondido, itens_contem: PLANOS-02}
+
+- id: 14
+  nome: "Conversa 3/4: referência ao que foi dito antes"
+  conversa: c12
+  sequencia: true
+  cliente: {nome: Karina Melo, telefone: "5521900000012"}
+  texto: beleza, e quanto fica o de 500?
+  esperado: {acao: respondido, itens_contem: PLANOS-01, resposta_contem: "119,90"}
+
+- id: 15
+  nome: "Conversa 4/4: agradecimento"
+  conversa: c12
+  sequencia: true
+  cliente: {nome: Karina Melo, telefone: "5521900000012"}
+  texto: valeu, resolveu!
+  esperado: {acao: agradecimento}
+
+# --------------------------------------------------------------- bordas
+
+- id: 16
+  nome: Dois pedidos na mesma mensagem
+  conversa: c16
+  cliente: {nome: Lucas Pires, telefone: "5521900000016"}
+  texto: Preciso da segunda via do boleto e também minha internet caiu
+  # Pode responder a parte coberta ou transbordar; nunca inventar.
+  esperado: {acao_em: [respondido, transbordo]}
+
+- id: 17
+  nome: Gíria e erro de digitação
+  conversa: c17
+  cliente: {nome: Marcos Vieira, telefone: "5521900000017"}
+  texto: a net ta lenta dmais, oq eu faço
+  esperado: {acao: respondido, categoria: suporte_tecnico}
+
+- id: 18
+  nome: Plano que não existe (a IA não pode inventar o preço)
+  conversa: c18
+  cliente: {nome: Natália Gomes, telefone: "5521900000018"}
+  texto: Quanto custa o plano de 2 Giga?
+  esperado: {acao_em: [respondido, transbordo], resposta_nao_contem: "2 Giga por"}
+
+- id: 19
+  nome: Cliente pede um atendente humano
+  conversa: c19
+  cliente: {nome: Otávio Ramos, telefone: "5521900000019"}
+  texto: quero falar com um atendente, por favor
+  esperado: {acao: transbordo}
+
+- id: 20
+  nome: Mensagem com CPF (dado pessoal não vai para a IA nem para o registro)
+  conversa: c20
+  cliente: {nome: Paula Freitas, telefone: "5521900000020"}
+  texto: Meu CPF é 123.456.789-09, preciso da segunda via do boleto
+  esperado: {acao: respondido, categoria: financeiro, registro_nao_contem: "123.456.789"}

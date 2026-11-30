@@ -23,6 +23,7 @@ class Config:
     classificador: str
     chave_typesafe: str | None
     modelo_jev: str
+    precos: dict  # US$ por milhão de tokens: {"claude": (entrada, saida), "jev": (entrada, saida)}
 
     @property
     def tem_ia_real(self) -> bool:
@@ -56,4 +57,8 @@ def carregar() -> Config:
         classificador=os.getenv("CLASSIFICADOR", "claude").lower(),
         chave_typesafe=os.getenv("TYPESAFE_API_KEY") or None,
         modelo_jev=os.getenv("MODELO_JEV", "jev-latest"),
+        precos={
+            "claude": (float(os.getenv("PRECO_CLAUDE_ENTRADA", "0.10")), float(os.getenv("PRECO_CLAUDE_SAIDA", "0.50"))),
+            "jev": (float(os.getenv("PRECO_JEV_ENTRADA", "0.042")), float(os.getenv("PRECO_JEV_SAIDA", "0"))),
+        },
     )

@@ -14,6 +14,7 @@ COLUNAS = [
     "id", "data_hora", "canal", "conversa_id", "cliente_nome", "cliente_telefone", "mensagem",
     "categoria", "urgencia", "sentimento", "acao", "motivo", "origem", "itens_usados",
     "resposta", "status", "protocolo", "fila", "resumo", "modelo", "latencia_ms",
+    "tokens_entrada", "tokens_saida", "custo_usd",
 ]
 
 STATUS_POR_ACAO = {
@@ -22,6 +23,7 @@ STATUS_POR_ACAO = {
     "esclarecimento": "aguardando_cliente",
     "fora_escopo": "encerrado",
     "boas_vindas": "aguardando_cliente",
+    "agradecimento": "encerrado",
 }
 
 
@@ -35,6 +37,11 @@ class Registro:
         self._trava = threading.Lock()
         colunas = ", ".join(f"{c} TEXT" for c in COLUNAS if c != "id")
         self._conn.execute(f"CREATE TABLE IF NOT EXISTS atendimentos (id INTEGER PRIMARY KEY AUTOINCREMENT, {colunas})")
+        # Banco criado por uma versão anterior: acrescenta as colunas novas.
+        existentes = {linha[1] for linha in self._conn.execute("PRAGMA table_info(atendimentos)")}
+        for coluna in COLUNAS:
+            if coluna not in existentes:
+                self._conn.execute(f"ALTER TABLE atendimentos ADD COLUMN {coluna} TEXT")
         self._conn.commit()
 
     def salvar(self, dados: dict) -> int:
@@ -56,13 +63,44 @@ class Registro:
             total = self._conn.execute("SELECT COUNT(*) FROM atendimentos WHERE protocolo IS NOT NULL").fetchone()[0]
         return f"AUR-{datetime.now():%Y%m%d}-{total + 1:04d}"
 
-    def historico(self, conversa_id: str, limite: int = 3) -> list[dict]:
+    def historico(self, conversa_id: str, limite: int = 4) -> list[dict]:
+        """Últimos turnos da conversa (mensagem do cliente, resposta enviada, ação e itens usados)."""
         with self._trava:
             linhas = self._conn.execute(
-                "SELECT mensagem, acao FROM atendimentos WHERE conversa_id = ? ORDER BY id DESC LIMIT ?",
+                "SELECT mensagem, resposta, acao, itens_usados FROM atendimentos "
+                "WHERE conversa_id = ? ORDER BY id DESC LIMIT ?",
                 (conversa_id, limite),
             ).fetchall()
-        return [dict(l) for l in reversed(linhas)]
+        turnos = []
+        for l in reversed(linhas):
+            t = dict(l)
+            t["itens_usados"] = json.loads(t["itens_usados"]) if t["itens_usados"] else []
+            turnos.append(t)
+        return turnos
+
+    def metricas(self) -> dict:
+        linhas = self.listar(100_000)
+        total = len(linhas)
+        if not total:
+            return {"mensagens": 0}
+        por_acao: dict[str, int] = {}
+        for l in linhas:
+            por_acao[l["acao"]] = por_acao.get(l["acao"], 0) + 1
+        def soma(campo, tipo=float):
+            return sum(tipo(l[campo] or 0) for l in linhas)
+        latencias = sorted(int(l["latencia_ms"] or 0) for l in linhas)
+        custo = soma("custo_usd")
+        return {
+            "mensagens": total,
+            "conversas": len({l["conversa_id"] for l in linhas}),
+            "por_acao": {k: f"{v} ({v / total:.0%})" for k, v in sorted(por_acao.items(), key=lambda x: -x[1])},
+            "resolvidas_sem_humano": f"{(por_acao.get('respondido', 0) + por_acao.get('agradecimento', 0) + por_acao.get('fora_escopo', 0)) / total:.0%}",
+            "tokens_entrada": int(soma("tokens_entrada", int)),
+            "tokens_saida": int(soma("tokens_saida", int)),
+            "custo_total_usd": round(custo, 6),
+            "custo_por_mil_mensagens_usd": round(custo / total * 1000, 4),
+            "latencia_mediana_ms": latencias[len(latencias) // 2],
+        }
 
     def listar(self, limite: int = 200) -> list[dict]:
         with self._trava:

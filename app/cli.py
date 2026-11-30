@@ -19,8 +19,14 @@ from .pipeline import criar_pipeline
 from .registro import Registro
 
 
-def conferir(decisao, esperado: dict) -> list[str]:
+def conferir(decisao, esperado: dict, registro_linha: dict | None = None) -> list[str]:
     falhas = []
+    if "itens_contem" in esperado and esperado["itens_contem"] not in decisao.itens_usados:
+        falhas.append(f"itens {decisao.itens_usados} (esperado conter {esperado['itens_contem']})")
+    if "resposta_contem" in esperado and esperado["resposta_contem"] not in (decisao.texto_resposta or ""):
+        falhas.append(f"resposta sem {esperado['resposta_contem']!r}")
+    if "registro_nao_contem" in esperado and registro_linha and esperado["registro_nao_contem"] in str(registro_linha):
+        falhas.append(f"registro contém {esperado['registro_nao_contem']!r}")
     if "acao" in esperado and decisao.acao != esperado["acao"]:
         falhas.append(f"ação {decisao.acao} (esperado {esperado['acao']})")
     if "acao_em" in esperado and decisao.acao not in esperado["acao_em"]:
@@ -44,6 +50,8 @@ def mostrar(decisao) -> None:
         t = decisao.ticket
         print(f"  → TICKET {t.protocolo} | fila {t.fila} | prioridade {t.prioridade} | SLA {t.sla_horas}h")
         print(f"     resumo: {t.resumo}")
+    if decisao.tokens_entrada or decisao.tokens_saida:
+        print(f"  → tokens: {decisao.tokens_entrada} entrada / {decisao.tokens_saida} saída · US$ {decisao.custo_usd:.6f}")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -68,17 +76,30 @@ def main(argv: list[str] | None = None) -> int:
     casos = yaml.safe_load(Path(args.casos).read_text(encoding="utf-8"))
     aprovados = 0
     for caso in casos:
-        print(f"[{caso['id']:>2}] {caso['nome']}")
+        if caso.get("sequencia"):
+            print(f"[{caso['id']:>2}] {caso['nome']}  (continua a conversa {caso['conversa']})")
+        else:
+            print(f"[{caso['id']:>2}] {caso['nome']}")
         print(f"  cliente: {caso['texto']}")
         decisao = pipeline.processar(MensagemEntrada(
             conversa_id=caso["conversa"], cliente=Cliente(**caso.get("cliente", {})), texto=caso["texto"]))
         mostrar(decisao)
-        falhas = conferir(decisao, caso.get("esperado", {}))
+        linha = next((l for l in pipeline.registro.listar(5) if int(l["id"]) == decisao.registro_id), None)
+        falhas = conferir(decisao, caso.get("esperado", {}), linha)
         if falhas:
             print(f"  ✗ DIVERGENTE: {'; '.join(falhas)}\n")
         else:
             aprovados += 1
             print("  ✓ ok\n")
+
+    m = pipeline.registro.metricas()
+    print("Resumo da bateria")
+    print(f"  mensagens: {m['mensagens']} em {m['conversas']} conversas")
+    print(f"  ações: {', '.join(f'{k} {v}' for k, v in m['por_acao'].items())}")
+    print(f"  resolvidas sem humano: {m['resolvidas_sem_humano']}")
+    print(f"  tokens: {m['tokens_entrada']} entrada / {m['tokens_saida']} saída")
+    print(f"  custo: US$ {m['custo_total_usd']:.6f} no total · US$ {m['custo_por_mil_mensagens_usd']:.4f} por mil mensagens")
+    print(f"  latência mediana: {m['latencia_mediana_ms']} ms\n")
 
     csv_saida = banco.with_suffix(".csv")
     csv_saida.write_text(pipeline.registro.csv(), encoding="utf-8")

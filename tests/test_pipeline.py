@@ -32,11 +32,13 @@ def msg(texto, conversa="t1"):
 class IAFixa:
     """IA falsa: classificação e resposta fixas, para forçar cenários de alucinação."""
 
-    nome = "ia-fixa"
+    nome = "claude:fixa"
 
     def __init__(self, resposta: RespostaIA | None = None, falhar: bool = False):
         self._resposta = resposta
         self._falhar = falhar
+        self.uso = []
+        self.itens_recebidos = []
 
     def classificar(self, texto, historico):
         if self._falhar:
@@ -44,7 +46,9 @@ class IAFixa:
         return Classificacao(categoria="duvida_comercial", urgencia="baixa", sentimento="neutro",
                              pedido_cancelamento_ou_reembolso=False, resumo="teste")
 
-    def responder(self, texto, itens, empresa):
+    def responder(self, texto, itens, empresa, conversa=None):
+        self.itens_recebidos = [i.id for i in itens]
+        self.uso.append({"modelo": self.nome, "entrada": 1000, "saida": 100})
         return self._resposta
 
 
@@ -220,3 +224,63 @@ def test_jev_resposta_quebrada_vira_falha(monkeypatch):
     monkeypatch.setattr(httpx, "post", lambda *a, **k: _Resp({"answers": {}}))
     with pytest.raises(FalhaIA):
         ClassificadorJev("k").classificar("oi", [])
+
+
+
+# ---------------------------------------------------------------- conversa, LGPD, custo
+
+def test_mascara_cpf_email_telefone():
+    from app.texto import mascarar
+    assert mascarar("cpf 123.456.789-09 e ana@x.com e (21) 99999-1234") == "cpf ***.***.***-09 e [e-mail] e [telefone]"
+
+
+def test_cpf_nao_vai_para_registro_mas_vai_para_o_ticket(config):
+    p = pipe(config)
+    d = p.processar(msg("quero cancelar, meu cpf é 123.456.789-09"))
+    assert d.ticket and "123.456.789-09" in d.ticket.mensagem_cliente
+    assert "123.456.789" not in str(p.registro.listar()[0])
+
+
+def test_pedido_de_atendente_transborda(config):
+    d = pipe(config).processar(msg("quero falar com um atendente"))
+    assert d.acao == "transbordo" and "humano" in d.motivo
+
+
+def test_agradecimento_tem_resposta_fixa(config):
+    d = pipe(config).processar(msg("valeu, resolveu!"))
+    assert d.acao == "agradecimento" and d.responder
+
+
+def test_continuacao_usa_itens_da_conversa(config):
+    fiel = RespostaIA(coberto_pela_base=True, itens_usados=["PLANOS-01"], resposta="O de 500 Mega sai por R$ 119,90 por mês.")
+    ia = IAFixa(fiel)
+    p = pipe(config, ia)
+    p.processar(msg("quais os planos e precos", conversa="k"))
+    d = p.processar(msg("e o de 500?", conversa="k"))
+    assert d.acao == "respondido"
+    assert "PLANOS-01" in ia.itens_recebidos  # veio do turno anterior, não da busca
+
+
+def test_mensagem_curta_sem_conversa_continua_ambigua(config):
+    d = pipe(config).processar(msg("e o de 500?", conversa="nova"))
+    assert d.acao == "esclarecimento"
+
+
+def test_custo_e_tokens_sao_registrados(config):
+    fiel = RespostaIA(coberto_pela_base=True, itens_usados=["PLANOS-01"], resposta="O de 500 Mega sai por R$ 119,90.")
+    p = pipe(config, IAFixa(fiel))
+    d = p.processar(msg("quanto custa o plano de 500 mega"))
+    assert d.tokens_entrada == 1000 and d.tokens_saida == 100
+    assert d.custo_usd == pytest.approx((1000 * 0.10 + 100 * 0.50) / 1_000_000)
+    assert p.registro.metricas()["mensagens"] == 1
+
+
+def test_banco_antigo_ganha_colunas_novas(tmp_path):
+    import sqlite3
+    banco = tmp_path / "velho.db"
+    conn = sqlite3.connect(banco)
+    conn.execute("CREATE TABLE atendimentos (id INTEGER PRIMARY KEY AUTOINCREMENT, mensagem TEXT, acao TEXT)")
+    conn.commit(); conn.close()
+    r = Registro(banco)
+    r.salvar({"mensagem": "oi", "acao": "esclarecimento", "tokens_entrada": 5})
+    assert r.listar()[0]["tokens_entrada"] == "5"

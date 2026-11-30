@@ -41,3 +41,17 @@ def numeros(texto: str) -> set[str]:
         else:
             achados.add(bruto.replace(",", "."))
     return achados
+
+
+_CPF = re.compile(r"\b\d{3}\.?\d{3}\.?\d{3}-?\d{2}\b")
+_EMAIL = re.compile(r"\b[\w.+-]+@[\w-]+\.[\w.]+\b")
+_TELEFONE = re.compile(r"(?<!\d)(?:\+?55\s?)?\(?\d{2}\)?\s?9?\d{4}[-\s]?\d{4}(?!\d)")
+
+
+def mascarar(texto: str | None) -> str | None:
+    """Esconde CPF, e-mail e telefone antes de mandar o texto para a IA ou para o registro."""
+    if not texto:
+        return texto
+    texto = _CPF.sub(lambda m: "***.***.***-" + re.sub(r"\D", "", m.group())[-2:], texto)
+    texto = _EMAIL.sub("[e-mail]", texto)
+    return _TELEFONE.sub("[telefone]", texto)

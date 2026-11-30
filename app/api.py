@@ -44,19 +44,25 @@ def mensagem(msg: MensagemEntrada, x_token: str | None = Header(default=None)) -
     return pipeline.processar(msg)
 
 
+@app.get("/metricas")
+def metricas() -> dict:
+    return pipeline.registro.metricas()
+
+
 @app.get("/registros.csv", response_class=PlainTextResponse)
 def registros_csv() -> str:
     return pipeline.registro.csv()
 
 
 CORES = {"respondido": "#1f7a4d", "transbordo": "#b3261e", "esclarecimento": "#8a6d00",
-         "fora_escopo": "#555", "boas_vindas": "#2b5fab"}
+         "fora_escopo": "#555", "boas_vindas": "#2b5fab", "agradecimento": "#1f7a4d"}
 
 
 @app.get("/registros", response_class=HTMLResponse)
 def registros() -> str:
-    colunas = ["id", "data_hora", "cliente_nome", "mensagem", "categoria", "urgencia", "sentimento",
-               "acao", "status", "protocolo", "fila", "motivo", "itens_usados", "resposta", "latencia_ms"]
+    colunas = ["id", "data_hora", "conversa_id", "cliente_nome", "mensagem", "categoria", "urgencia", "sentimento",
+               "acao", "status", "protocolo", "fila", "motivo", "itens_usados", "resposta", "latencia_ms",
+               "tokens_entrada", "tokens_saida", "custo_usd"]
     linhas = []
     for r in pipeline.registro.listar(100):
         celulas = []
@@ -67,6 +73,13 @@ def registros() -> str:
             celulas.append(f"<td>{valor}</td>")
         linhas.append("<tr>" + "".join(celulas) + "</tr>")
     cabecalho = "".join(f"<th>{c}</th>" for c in colunas)
+    m = pipeline.registro.metricas()
+    resumo = ""
+    if m.get("mensagens"):
+        resumo = (f"<p><b>{m['mensagens']}</b> mensagens em {m['conversas']} conversas · resolvidas sem humano: "
+                  f"<b>{m['resolvidas_sem_humano']}</b> · custo: US$ {m['custo_total_usd']:.6f} "
+                  f"(US$ {m['custo_por_mil_mensagens_usd']:.4f} por mil mensagens) · latência mediana: "
+                  f"{m['latencia_mediana_ms']} ms · {html.escape(str(m['por_acao']))}</p>")
     return f"""<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
 <meta http-equiv="refresh" content="5"><title>Registros de atendimento</title>
 <style>body{{font-family:system-ui,sans-serif;margin:24px;background:#fafafa;color:#222}}
@@ -74,5 +87,6 @@ table{{border-collapse:collapse;width:100%;font-size:13px;background:#fff}}
 th,td{{border:1px solid #ddd;padding:6px;vertical-align:top;text-align:left}}
 th{{background:#f0f0f0;position:sticky;top:0}}</style></head><body>
 <h2>Registros de atendimento · Aurora Fibra (empresa fictícia)</h2>
-<p>IA: {html.escape(pipeline.ia.nome)} · atualiza a cada 5 s · <a href="/registros.csv">baixar CSV</a></p>
+<p>IA: {html.escape(pipeline.ia.nome)} · atualiza a cada 5 s · <a href="/registros.csv">baixar CSV</a> · <a href="/metricas">métricas (JSON)</a></p>
+{resumo}
 <table><thead><tr>{cabecalho}</tr></thead><tbody>{''.join(linhas)}</tbody></table></body></html>"""

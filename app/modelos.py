@@ -17,7 +17,7 @@ Categoria = Literal[
 ]
 Urgencia = Literal["baixa", "media", "alta", "critica"]
 Sentimento = Literal["positivo", "neutro", "negativo", "muito_negativo"]
-Acao = Literal["respondido", "transbordo", "esclarecimento", "fora_escopo", "boas_vindas"]
+Acao = Literal["respondido", "transbordo", "esclarecimento", "fora_escopo", "boas_vindas", "agradecimento"]
 
 ORDEM_URGENCIA = ["baixa", "media", "alta", "critica"]
 
@@ -83,3 +83,6 @@ class Decisao(BaseModel):
     itens_usados: list[str] = []
     ticket: Ticket | None = None
     origem: Literal["regra", "ia", "regra+ia"]
+    tokens_entrada: int = 0
+    tokens_saida: int = 0
+    custo_usd: float = 0.0

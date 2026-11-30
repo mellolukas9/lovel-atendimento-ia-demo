@@ -2,14 +2,18 @@
 
 Ordem (o que é regra fixa e o que é IA está marcado):
   0. [regra] código da demo sem texto            -> boas-vindas
-  1. [regra] avaliar sinais (cancelamento, insatisfação, fora de escopo, ambiguidade)
+     [regra] mascarar CPF, e-mail e telefone (a IA e o registro nunca veem esses dados)
+     [regra] carregar os últimos turnos da conversa (contexto para perguntas de continuação)
+  1. [regra] avaliar sinais (cancelamento, insatisfação, pedido de humano, manipulação,
+             agradecimento, fora de escopo, ambiguidade)
   2. [regra] fora de escopo                      -> texto fixo
   3. [regra] vazio/ambíguo                       -> pergunta de esclarecimento (texto fixo)
   4. [IA]    classificar categoria, urgência e sentimento (saída validada)
   5. [regra] transbordo obrigatório: tentativa de manipulação, cancelamento/reembolso, alta insatisfação,
              reclamação com urgência alta/crítica
-  6. [regra] buscar itens na base; nenhum item  -> transbordo "não coberto"
-  7. [IA]    redigir resposta só com os itens recebidos
+  6. [regra] buscar itens na base + itens usados nas últimas respostas da conversa;
+             nenhum item                         -> transbordo "não coberto"
+  7. [IA]    redigir resposta só com os itens recebidos, vendo os últimos turnos da conversa
   8. [regra] validar: itens citados existem e foram entregues, e todo número da resposta está
              nos itens citados; se falhar        -> transbordo "resposta não verificável"
   9. [regra] registrar tudo e, se houver ticket, notificar o webhook
@@ -31,7 +35,7 @@ from .ia import IA, FalhaIA
 from .modelos import Classificacao, Decisao, MensagemEntrada, Ticket, maior_urgencia
 from .regras import avaliar
 from .registro import Registro
-from .texto import normalizar, numeros
+from .texto import mascarar, normalizar, numeros
 
 log = logging.getLogger("atendimento")
 
@@ -48,35 +52,45 @@ class Pipeline:
 
     def processar(self, msg: MensagemEntrada) -> Decisao:
         inicio = time.monotonic()
-        texto = self._sem_codigo(msg.texto)
-        anteriores = self.registro.historico(msg.conversa_id)
+        self._zerar_uso()
+        original = self._sem_codigo(msg.texto)
+        # LGPD: a IA e o registro só veem o texto com CPF, e-mail e telefone mascarados.
+        texto = mascarar(original)
+        conversa = self.registro.historico(msg.conversa_id)
+        ultimo = conversa[-1] if conversa else None
+        em_andamento = bool(ultimo and ultimo["acao"] == "respondido")
 
         if not texto:
             return self._finalizar(msg, msg.texto, inicio, acao="boas_vindas", origem="regra",
                                    resposta=self._texto("boas_vindas"), motivo="início da demonstração")
 
-        # Se a última ação foi pedir esclarecimento, analisa a mensagem junto com a anterior.
+        # Depois de um pedido de esclarecimento, a nova mensagem é lida junto com a anterior.
         analise = texto
-        if anteriores and anteriores[-1]["acao"] == "esclarecimento":
-            analise = f"{anteriores[-1]['mensagem']} {texto}"
+        if ultimo and ultimo["acao"] == "esclarecimento":
+            analise = f"{ultimo['mensagem']} {texto}"
 
         sinais = avaliar(analise)
+
+        if sinais.agradecimento:
+            return self._finalizar(msg, texto, inicio, acao="agradecimento", origem="regra",
+                                   resposta=self._texto("agradecimento"), motivo="; ".join(sinais.motivos))
 
         if sinais.fora_escopo:
             return self._finalizar(msg, texto, inicio, acao="fora_escopo", origem="regra",
                                    categoria="fora_escopo", resposta=self._texto("fora_escopo"),
                                    motivo="; ".join(sinais.motivos))
 
-        if sinais.vazio_ou_ambiguo:
+        # Mensagem curta só é ambígua quando não há conversa em andamento:
+        # "e o de 500?" depois de uma resposta sobre planos tem contexto.
+        if sinais.vazio_ou_ambiguo and not em_andamento:
             return self._finalizar(msg, texto, inicio, acao="esclarecimento", origem="regra",
                                    resposta=self._texto("esclarecimento"), motivo="; ".join(sinais.motivos))
 
-        historico_textos = [a["mensagem"] for a in anteriores]
         try:
-            cls = self.ia.classificar(analise, historico_textos)
+            cls = self.ia.classificar(analise, [t["mensagem"] for t in conversa])
         except FalhaIA as erro:
             log.warning("classificação falhou: %s", erro)
-            return self._transbordar(msg, texto, inicio, motivo=f"falha técnica na IA ({erro})",
+            return self._transbordar(msg, texto, inicio, original=original, motivo=f"falha técnica na IA ({erro})",
                                      origem="regra", falha=True,
                                      cls=Classificacao(categoria="indefinida", urgencia="alta", sentimento="neutro",
                                                        pedido_cancelamento_ou_reembolso=False,
@@ -95,38 +109,59 @@ class Pipeline:
             origem = "regra+ia"
 
         if sinais.manipulacao:
-            return self._transbordar(msg, texto, inicio, origem="regra+ia", cls=cls,
+            return self._transbordar(msg, texto, inicio, original=original, origem="regra+ia", cls=cls,
                                      motivo="tentativa de manipular o assistente (pedido revisado por humano)")
+        if sinais.pedido_humano:
+            return self._transbordar(msg, texto, inicio, original=original, origem="regra+ia", cls=cls,
+                                     motivo="cliente pediu atendimento humano")
 
         if cls.categoria == "fora_escopo":
             return self._finalizar(msg, texto, inicio, acao="fora_escopo", origem="ia", cls=cls,
                                    resposta=self._texto("fora_escopo"), motivo="IA classificou como fora de escopo")
-        if cls.categoria == "indefinida":
+        if cls.categoria == "indefinida" and not em_andamento:
             return self._finalizar(msg, texto, inicio, acao="esclarecimento", origem="ia", cls=cls,
                                    resposta=self._texto("esclarecimento"), motivo="IA não identificou o pedido")
 
         motivo_humano = self._motivo_obrigatorio(cls, sinais.motivos)
         if motivo_humano:
-            return self._transbordar(msg, texto, inicio, motivo=motivo_humano, origem=origem, cls=cls)
+            return self._transbordar(msg, texto, inicio, original=original, motivo=motivo_humano, origem=origem, cls=cls)
 
-        itens = self.base.buscar(analise)
+        itens = self._itens_candidatos(analise, conversa)
         if not itens:
-            return self._transbordar(msg, texto, inicio, origem=origem, cls=cls,
+            if cls.categoria == "indefinida":
+                return self._finalizar(msg, texto, inicio, acao="esclarecimento", origem="ia", cls=cls,
+                                       resposta=self._texto("esclarecimento"), motivo="sem contexto suficiente")
+            return self._transbordar(msg, texto, inicio, original=original, origem=origem, cls=cls,
                                      motivo="dúvida não coberta pela base de conhecimento")
 
         try:
-            resp = self.ia.responder(analise, itens, self.base.empresa["nome"])
+            resp = self.ia.responder(analise, itens, self.base.empresa["nome"], conversa)
         except FalhaIA as erro:
-            return self._transbordar(msg, texto, inicio, motivo=f"falha técnica na IA ({erro})",
+            return self._transbordar(msg, texto, inicio, original=original, motivo=f"falha técnica na IA ({erro})",
                                      origem=origem, cls=cls, falha=True)
 
         problema = self._validar(resp.coberto_pela_base, resp.itens_usados, resp.resposta, itens)
         if problema:
-            return self._transbordar(msg, texto, inicio, motivo=problema, origem=origem, cls=cls)
+            if cls.categoria == "indefinida":
+                return self._finalizar(msg, texto, inicio, acao="esclarecimento", origem="ia", cls=cls,
+                                       resposta=self._texto("esclarecimento"), motivo=problema)
+            return self._transbordar(msg, texto, inicio, original=original, motivo=problema, origem=origem, cls=cls)
 
         return self._finalizar(msg, texto, inicio, acao="respondido", origem=origem, cls=cls,
                                resposta=resp.resposta.strip(), itens=resp.itens_usados,
                                motivo="respondido com base nos itens " + ", ".join(resp.itens_usados))
+
+    def _itens_candidatos(self, analise: str, conversa: list[dict]) -> list:
+        """Itens achados para a mensagem + itens usados nas últimas respostas da conversa."""
+        candidatos = list(self.base.buscar(analise))
+        for turno in reversed(conversa[-2:]):
+            if turno["acao"] != "respondido":
+                continue
+            for item_id in turno["itens_usados"]:
+                item = self.base.por_id.get(item_id)
+                if item and item not in candidatos:
+                    candidatos.append(item)
+        return candidatos[:4]
 
     # ------------------------------------------------------------------ regras de decisão
 
@@ -154,7 +189,7 @@ class Pipeline:
     # ------------------------------------------------------------------ saídas
 
     def _transbordar(self, msg, texto, inicio, *, motivo: str, origem: str, cls: Classificacao,
-                     falha: bool = False) -> Decisao:
+                     original: str | None = None, falha: bool = False) -> Decisao:
         politicas = self.politicas["transbordo"]
         protocolo = self.registro.proximo_protocolo()
         ticket = Ticket(
@@ -166,7 +201,8 @@ class Pipeline:
             categoria=cls.categoria,
             sentimento=cls.sentimento,
             resumo=cls.resumo,
-            mensagem_cliente=texto,
+            # O ticket vai para o atendente no mesmo canal em que o cliente escreveu: leva o texto original.
+            mensagem_cliente=original or texto,
             cliente=msg.cliente,
         )
         aviso = None
@@ -181,6 +217,7 @@ class Pipeline:
                    resposta: str | None, motivo: str, cls: Classificacao | None = None,
                    categoria: str | None = None, itens: list[str] | None = None,
                    ticket: Ticket | None = None) -> Decisao:
+        entrada, saida, custo = self._custo()
         categoria = categoria or (cls.categoria if cls else "indefinida")
         urgencia = cls.urgencia if cls else "baixa"
         sentimento = cls.sentimento if cls else "neutro"
@@ -192,14 +229,32 @@ class Pipeline:
             "protocolo": ticket.protocolo if ticket else None, "fila": ticket.fila if ticket else None,
             "resumo": cls.resumo if cls else None, "modelo": self.ia.nome,
             "latencia_ms": int((time.monotonic() - inicio) * 1000),
+            "tokens_entrada": entrada, "tokens_saida": saida, "custo_usd": f"{custo:.8f}",
         })
         return Decisao(
             registro_id=registro_id, acao=acao, responder=resposta is not None, texto_resposta=resposta,
             categoria=categoria, urgencia=urgencia, sentimento=sentimento, motivo=motivo,
             itens_usados=itens or [], ticket=ticket, origem=origem,
+            tokens_entrada=entrada, tokens_saida=saida, custo_usd=round(custo, 8),
         )
 
     # ------------------------------------------------------------------ utilidades
+
+    def _zerar_uso(self) -> None:
+        if hasattr(self.ia, "zerar_uso"):
+            self.ia.zerar_uso()
+        elif hasattr(self.ia, "uso"):
+            self.ia.uso.clear()
+
+    def _custo(self) -> tuple[int, int, float]:
+        entrada = saida = 0
+        custo = 0.0
+        for chamada in getattr(self.ia, "uso", []):
+            entrada += chamada["entrada"]
+            saida += chamada["saida"]
+            preco_e, preco_s = self.config.precos.get(chamada["modelo"].split(":")[0], (0.0, 0.0))
+            custo += (chamada["entrada"] * preco_e + chamada["saida"] * preco_s) / 1_000_000
+        return entrada, saida, custo
 
     def _texto(self, chave: str) -> str:
         return " ".join(self.politicas["textos"][chave].split())
