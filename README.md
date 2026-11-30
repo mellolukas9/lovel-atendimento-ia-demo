@@ -134,6 +134,21 @@ novembro de 2026). Ao fim da bateria, o terminal mostra:
 
 As mesmas métricas ficam em `/metricas` (JSON) e no topo da página `/registros`.
 
+**Cache de prompt.** A parte fixa de cada chamada ao Claude (definição da ferramenta e instruções)
+vai marcada com `cache_control`. Ela passa do mínimo de 512 tokens do Haiku 5.5, fica 5 minutos em
+cache e, nas chamadas seguintes, é cobrada a 10% do preço de entrada. Só os itens da base e a conversa
+mudam a cada mensagem e ficam depois do ponto de cache. O registro mostra os tokens lidos e gravados
+no cache, e o custo já os considera. Para desligar: `CACHE_CLAUDE=false`.
+
+## Várias conversas ao mesmo tempo
+
+Cada mensagem é uma requisição própria, e a API atende várias em paralelo (cada uma numa thread). As conversas ficam separadas pelo `conversa_id`, então o histórico de uma pessoa nunca entra no de outra. Dois cuidados garantem isso:
+
+- **Custo por mensagem**: os tokens de cada chamada à IA são contados por thread, então o custo de uma conversa não se mistura com o de outra processada no mesmo instante.
+- **Protocolo único**: o número do ticket é reservado numa tabela própria, dentro de uma trava, então dois transbordos simultâneos nunca recebem o mesmo protocolo.
+
+Os dois pontos têm teste automatizado (20 cancelamentos em paralelo geram 20 protocolos diferentes; mensagens paralelas mantêm o próprio custo).
+
 ## Como rodar
 
 ```bash
@@ -144,7 +159,7 @@ cp .env.example .env                                     # coloque a ANTHROPIC_A
 python -m app.cli              # roda os 20 casos com a IA real
 python -m app.cli --offline    # roda sem chave, com o dublê heurístico
 python -m app.cli --mensagem "minha internet caiu"
-pytest                         # 30 testes automatizados, sem rede
+pytest                         # 34 testes automatizados, sem rede
 
 uvicorn app.api:app --port 8100    # API; abra http://localhost:8100/registros
 ```

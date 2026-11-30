@@ -86,3 +86,5 @@ class Decisao(BaseModel):
     tokens_entrada: int = 0
     tokens_saida: int = 0
     custo_usd: float = 0.0
+    tokens_cache_escrita: int = 0
+    tokens_cache_leitura: int = 0

@@ -219,7 +219,7 @@ class Pipeline:
                    resposta: str | None, motivo: str, cls: Classificacao | None = None,
                    categoria: str | None = None, itens: list[str] | None = None,
                    ticket: Ticket | None = None) -> Decisao:
-        entrada, saida, custo = self._custo()
+        entrada, saida, cache_escrita, cache_leitura, custo = self._custo()
         categoria = categoria or (cls.categoria if cls else "indefinida")
         urgencia = cls.urgencia if cls else "baixa"
         sentimento = cls.sentimento if cls else "neutro"
@@ -232,12 +232,14 @@ class Pipeline:
             "resumo": cls.resumo if cls else None, "modelo": self.ia.nome,
             "latencia_ms": int((time.monotonic() - inicio) * 1000),
             "tokens_entrada": entrada, "tokens_saida": saida, "custo_usd": f"{custo:.8f}",
+            "tokens_cache_escrita": cache_escrita, "tokens_cache_leitura": cache_leitura,
         })
         return Decisao(
             registro_id=registro_id, acao=acao, responder=resposta is not None, texto_resposta=resposta,
             categoria=categoria, urgencia=urgencia, sentimento=sentimento, motivo=motivo,
             itens_usados=itens or [], ticket=ticket, origem=origem,
             tokens_entrada=entrada, tokens_saida=saida, custo_usd=round(custo, 8),
+            tokens_cache_escrita=cache_escrita, tokens_cache_leitura=cache_leitura,
         )
 
     # ------------------------------------------------------------------ utilidades
@@ -248,15 +250,18 @@ class Pipeline:
         elif hasattr(self.ia, "uso"):
             self.ia.uso.clear()
 
-    def _custo(self) -> tuple[int, int, float]:
-        entrada = saida = 0
+    def _custo(self) -> tuple[int, int, int, int, float]:
+        entrada = saida = escrita = leitura = 0
         custo = 0.0
         for chamada in getattr(self.ia, "uso", []):
-            entrada += chamada["entrada"]
-            saida += chamada["saida"]
-            preco_e, preco_s = self.config.precos.get(chamada["modelo"].split(":")[0], (0.0, 0.0))
-            custo += (chamada["entrada"] * preco_e + chamada["saida"] * preco_s) / 1_000_000
-        return entrada, saida, custo
+            provedor = chamada["modelo"].split(":")[0]
+            e, s, ce, cl = (chamada["entrada"], chamada["saida"],
+                            chamada.get("cache_escrita", 0), chamada.get("cache_leitura", 0))
+            entrada, saida, escrita, leitura = entrada + e, saida + s, escrita + ce, leitura + cl
+            preco_e, preco_s = self.config.precos.get(provedor, (0.0, 0.0))
+            preco_ce, preco_cl = self.config.precos_cache.get(provedor, (0.0, 0.0))
+            custo += (e * preco_e + s * preco_s + ce * preco_ce + cl * preco_cl) / 1_000_000
+        return entrada, saida, escrita, leitura, custo
 
     def _texto(self, chave: str) -> str:
         return " ".join(self.politicas["textos"][chave].split())
@@ -288,7 +293,8 @@ def criar_pipeline(config: Config, offline: bool = False, registro: Registro | N
     if offline or not config.tem_ia_real:
         ia = IAHeuristica()
     else:
-        ia = IAClaude(config.chave_api, config.modelo, base.empresa["nome"], timeout=config.timeout_ia_s)
+        ia = IAClaude(config.chave_api, config.modelo, base.empresa["nome"], timeout=config.timeout_ia_s,
+                      cache=config.cache_claude)
     if not offline and config.classificador == "jev":
         if not config.chave_typesafe:
             raise SystemExit("CLASSIFICADOR=jev exige TYPESAFE_API_KEY no .env")

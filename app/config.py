@@ -24,6 +24,8 @@ class Config:
     chave_typesafe: str | None
     modelo_jev: str
     precos: dict  # US$ por milhão de tokens: {"claude": (entrada, saida), "jev": (entrada, saida)}
+    precos_cache: dict  # US$ por milhão de tokens: {"claude": (escrita, leitura)}
+    cache_claude: bool
 
     @property
     def tem_ia_real(self) -> bool:
@@ -61,4 +63,9 @@ def carregar() -> Config:
             "claude": (float(os.getenv("PRECO_CLAUDE_ENTRADA", "0.10")), float(os.getenv("PRECO_CLAUDE_SAIDA", "0.50"))),
             "jev": (float(os.getenv("PRECO_JEV_ENTRADA", "0.042")), float(os.getenv("PRECO_JEV_SAIDA", "0"))),
         },
+        precos_cache={
+            "claude": (float(os.getenv("PRECO_CLAUDE_CACHE_ESCRITA", "0.125")),
+                       float(os.getenv("PRECO_CLAUDE_CACHE_LEITURA", "0.01"))),
+        },
+        cache_claude=os.getenv("CACHE_CLAUDE", "true").lower() == "true",
     )

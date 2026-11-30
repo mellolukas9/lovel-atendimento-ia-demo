@@ -14,7 +14,7 @@ COLUNAS = [
     "id", "data_hora", "canal", "conversa_id", "cliente_nome", "cliente_telefone", "mensagem",
     "categoria", "urgencia", "sentimento", "acao", "motivo", "origem", "itens_usados",
     "resposta", "status", "protocolo", "fila", "resumo", "modelo", "latencia_ms",
-    "tokens_entrada", "tokens_saida", "custo_usd",
+    "tokens_entrada", "tokens_saida", "custo_usd", "tokens_cache_escrita", "tokens_cache_leitura",
 ]
 
 STATUS_POR_ACAO = {
@@ -37,6 +37,7 @@ class Registro:
         self._trava = threading.Lock()
         colunas = ", ".join(f"{c} TEXT" for c in COLUNAS if c != "id")
         self._conn.execute(f"CREATE TABLE IF NOT EXISTS atendimentos (id INTEGER PRIMARY KEY AUTOINCREMENT, {colunas})")
+        self._conn.execute("CREATE TABLE IF NOT EXISTS protocolos (id INTEGER PRIMARY KEY AUTOINCREMENT, criado TEXT)")
         # Banco criado por uma versão anterior: acrescenta as colunas novas.
         existentes = {linha[1] for linha in self._conn.execute("PRAGMA table_info(atendimentos)")}
         for coluna in COLUNAS:
@@ -59,9 +60,13 @@ class Registro:
             return int(cur.lastrowid)
 
     def proximo_protocolo(self) -> str:
+        """Reserva um número único, mesmo com várias conversas abrindo ticket ao mesmo tempo."""
         with self._trava:
-            total = self._conn.execute("SELECT COUNT(*) FROM atendimentos WHERE protocolo IS NOT NULL").fetchone()[0]
-        return f"AUR-{datetime.now():%Y%m%d}-{total + 1:04d}"
+            cur = self._conn.execute("INSERT INTO protocolos (criado) VALUES (?)",
+                                     (datetime.now().isoformat(timespec="seconds"),))
+            self._conn.commit()
+            numero = int(cur.lastrowid)
+        return f"AUR-{datetime.now():%Y%m%d}-{numero:04d}"
 
     def historico(self, conversa_id: str, limite: int = 4) -> list[dict]:
         """Últimos turnos da conversa (mensagem do cliente, resposta enviada, ação e itens usados)."""
@@ -97,6 +102,8 @@ class Registro:
             "resolvidas_sem_humano": f"{(por_acao.get('respondido', 0) + por_acao.get('agradecimento', 0) + por_acao.get('fora_escopo', 0)) / total:.0%}",
             "tokens_entrada": int(soma("tokens_entrada", int)),
             "tokens_saida": int(soma("tokens_saida", int)),
+            "tokens_cache_escrita": int(soma("tokens_cache_escrita", int)),
+            "tokens_cache_leitura": int(soma("tokens_cache_leitura", int)),
             "custo_total_usd": round(custo, 6),
             "custo_por_mil_mensagens_usd": round(custo / total * 1000, 4),
             "latencia_mediana_ms": latencias[len(latencias) // 2],

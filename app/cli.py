@@ -51,7 +51,10 @@ def mostrar(decisao) -> None:
         print(f"  → TICKET {t.protocolo} | fila {t.fila} | prioridade {t.prioridade} | SLA {t.sla_horas}h")
         print(f"     resumo: {t.resumo}")
     if decisao.tokens_entrada or decisao.tokens_saida:
-        print(f"  → tokens: {decisao.tokens_entrada} entrada / {decisao.tokens_saida} saída · US$ {decisao.custo_usd:.6f}")
+        cache = ""
+        if decisao.tokens_cache_escrita or decisao.tokens_cache_leitura:
+            cache = f" · cache: {decisao.tokens_cache_leitura} lidos / {decisao.tokens_cache_escrita} gravados"
+        print(f"  → tokens: {decisao.tokens_entrada} entrada / {decisao.tokens_saida} saída{cache} · US$ {decisao.custo_usd:.6f}")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -97,7 +100,8 @@ def main(argv: list[str] | None = None) -> int:
     print(f"  mensagens: {m['mensagens']} em {m['conversas']} conversas")
     print(f"  ações: {', '.join(f'{k} {v}' for k, v in m['por_acao'].items())}")
     print(f"  resolvidas sem humano: {m['resolvidas_sem_humano']}")
-    print(f"  tokens: {m['tokens_entrada']} entrada / {m['tokens_saida']} saída")
+    print(f"  tokens: {m['tokens_entrada']} entrada / {m['tokens_saida']} saída · "
+          f"cache: {m['tokens_cache_leitura']} lidos / {m['tokens_cache_escrita']} gravados")
     print(f"  custo: US$ {m['custo_total_usd']:.6f} no total · US$ {m['custo_por_mil_mensagens_usd']:.4f} por mil mensagens")
     print(f"  latência mediana: {m['latencia_mediana_ms']} ms\n")
 

@@ -302,3 +302,66 @@ def test_categoria_indefinida_sem_cobertura_pede_esclarecimento(config):
     vazio = RespostaIA(coberto_pela_base=False, itens_usados=[], resposta="")
     d = pipe(config, IAIndefinida(vazio)).processar(msg("Oi! Quais planos vocês têm?"))
     assert d.acao == "esclarecimento"
+
+
+
+def test_cache_entra_no_custo(config):
+    class IACache(IAFixa):
+        def responder(self, texto, itens, empresa, conversa=None):
+            self.uso.append({"modelo": "claude:x", "entrada": 300, "saida": 100,
+                             "cache_escrita": 0, "cache_leitura": 1500})
+            return self._resposta
+    fiel = RespostaIA(coberto_pela_base=True, itens_usados=["PLANOS-01"], resposta="O de 500 Mega sai por R$ 119,90.")
+    d = pipe(config, IACache(fiel)).processar(msg("quanto custa o plano de 500 mega"))
+    assert d.tokens_cache_leitura == 1500
+    assert d.custo_usd == pytest.approx((300 * 0.10 + 100 * 0.50 + 1500 * 0.01) / 1_000_000)
+
+
+def test_prompt_fixo_vai_com_cache_control():
+    from app.ia import IAClaude
+    ia = IAClaude("k", "claude-haiku-5-5", "Aurora Fibra")
+    blocos = ia._sistema("fixo", "variavel")
+    assert blocos[0]["cache_control"] == {"type": "ephemeral"} and "cache_control" not in blocos[1]
+    sem = IAClaude("k", "claude-haiku-5-5", "Aurora Fibra", cache=False)._sistema("fixo")
+    assert "cache_control" not in sem[0]
+
+
+
+# ---------------------------------------------------------------- várias conversas ao mesmo tempo
+
+def test_protocolos_unicos_em_paralelo(config):
+    from concurrent.futures import ThreadPoolExecutor
+    p = pipe(config)
+    with ThreadPoolExecutor(max_workers=10) as ex:
+        decisoes = list(ex.map(lambda i: p.processar(msg("quero cancelar meu plano", conversa=f"p{i}")), range(20)))
+    protocolos = [d.ticket.protocolo for d in decisoes]
+    assert len(set(protocolos)) == 20
+
+
+def test_custo_nao_mistura_entre_conversas_paralelas(config):
+    import threading
+    import time
+    from concurrent.futures import ThreadPoolExecutor
+
+    from app.ia import UsoPorThread
+
+    class IALenta(UsoPorThread):
+        nome = "claude:lenta"
+
+        def classificar(self, texto, historico):
+            return Classificacao(categoria="duvida_comercial", urgencia="baixa", sentimento="neutro",
+                                 pedido_cancelamento_ou_reembolso=False, resumo="t")
+
+        def responder(self, texto, itens, empresa, conversa=None):
+            tokens = 1000 if "300" in texto else 5000
+            self.uso.append({"modelo": self.nome, "entrada": tokens, "saida": 0})
+            time.sleep(0.05)
+            numero = "300" if "300" in texto else "500"
+            return RespostaIA(coberto_pela_base=True, itens_usados=["PLANOS-01"], resposta=f"Plano de {numero} Mega.")
+
+    p = pipe(config, IALenta())
+    textos = ["quanto custa o plano de 300 mega", "quanto custa o plano de 500 mega"] * 5
+    with ThreadPoolExecutor(max_workers=10) as ex:
+        decisoes = list(ex.map(lambda t: p.processar(msg(t, conversa=t + str(threading.get_ident()))), textos))
+    for t, d in zip(textos, decisoes):
+        assert d.tokens_entrada == (1000 if "300" in t else 5000)

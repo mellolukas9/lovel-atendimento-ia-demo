@@ -62,7 +62,7 @@ CORES = {"respondido": "#1f7a4d", "transbordo": "#b3261e", "esclarecimento": "#8
 def registros() -> str:
     colunas = ["id", "data_hora", "conversa_id", "cliente_nome", "mensagem", "categoria", "urgencia", "sentimento",
                "acao", "status", "protocolo", "fila", "motivo", "itens_usados", "resposta", "latencia_ms",
-               "tokens_entrada", "tokens_saida", "custo_usd"]
+               "tokens_entrada", "tokens_saida", "tokens_cache_leitura", "custo_usd"]
     linhas = []
     for r in pipeline.registro.listar(100):
         celulas = []
