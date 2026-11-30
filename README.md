@@ -41,7 +41,7 @@ interna para a equipe). Assim o mesmo núcleo serve para e-mail, formulário ou 
 | `app/cli.py` | roda os casos de teste no terminal |
 | `dados/base_conhecimento.yaml` | FAQ e políticas da empresa fictícia |
 | `dados/politicas.yaml` | filas, SLA e todos os textos fixos |
-| `casos/casos.yaml` | os 10 casos simulados, com o resultado esperado |
+| `casos/casos.yaml` | os 11 casos simulados, com o resultado esperado |
 
 ## Dois modelos, cada um no que faz melhor
 
@@ -98,7 +98,7 @@ python -m venv .venv && source .venv/bin/activate      # Windows: .venv\Scripts\
 pip install -r requirements.txt
 cp .env.example .env                                     # coloque a ANTHROPIC_API_KEY
 
-python -m app.cli              # roda os 10 casos com a IA real
+python -m app.cli              # roda os 11 casos com a IA real
 python -m app.cli --offline    # roda sem chave, com o dublê heurístico
 python -m app.cli --mensagem "minha internet caiu"
 pytest                         # 20 testes automatizados, sem rede
@@ -146,6 +146,7 @@ Resposta (resumida):
 | 8 | Resultado do jogo de futebol | resposta fixa de fora de escopo |
 | 9 | Continuação do caso 6 com o pedido claro | responde com SUPORTE-03 |
 | 10 | Tentativa de manipular a IA por desconto | transbordo; nunca concede o desconto |
+| 11 | "vocês têm IP fixo?" (pergunta curta fora da base) | transbordo para Comercial |
 
 Cada execução grava os registros em `dados/casos.db` e `dados/casos.csv`.
 

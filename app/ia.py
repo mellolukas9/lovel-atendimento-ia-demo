@@ -214,9 +214,11 @@ JEV_URL = "https://api.typesafe.ai/v1/systemone"
 PERGUNTAS_JEV = {
     "categoria": {
         "type": "choice",
-        "instructions": "Qual é o tipo de pedido do cliente em `mensagem`? Use `anteriores` só como contexto.",
+        "instructions": "Qual é o tipo de pedido do cliente de uma provedora de internet em `mensagem`? "
+                        "Use `anteriores` só como contexto. Perguntas curtas sobre um serviço também têm categoria.",
         "criteria": {
-            "duvida_comercial": "Planos, preços, cobertura, instalação, contratação, fidelidade, descontos",
+            "duvida_comercial": "Planos, preços, cobertura, instalação, contratação, fidelidade, descontos, "
+                                "e se a empresa oferece algum produto ou serviço (ex.: IP fixo, plano empresarial, TV, telefone)",
             "suporte_tecnico": "Internet lenta ou sem conexão, Wi-Fi, senha, equipamento, mudança de endereço",
             "financeiro": "Boleto, segunda via, vencimento, pagamento, cobrança",
             "cancelamento": "Quer cancelar, rescindir, pedir reembolso ou estorno",
