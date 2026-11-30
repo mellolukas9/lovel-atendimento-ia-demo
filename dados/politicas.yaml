@@ -1,0 +1,37 @@
+# Políticas de transbordo e textos fixos. Nada aqui é gerado por IA.
+
+transbordo:
+  # Pedidos que SEMPRE vão para um humano, mesmo que a IA saiba responder.
+  sempre_humano: [cancelamento, reembolso, reclamacao_critica]
+  # Filas de destino por categoria.
+  filas:
+    duvida_comercial: Comercial
+    suporte_tecnico: Suporte N2
+    financeiro: Financeiro
+    cancelamento: Retenção
+    reclamacao: Ouvidoria
+    indefinida: Atendimento geral
+  # Prazo de primeira resposta humana por urgência (horas).
+  sla_horas:
+    critica: 1
+    alta: 4
+    media: 24
+    baixa: 48
+
+textos:
+  boas_vindas: >
+    Olá! Sou a assistente virtual da Aurora Fibra (empresa fictícia, em demonstração técnica).
+    Posso tirar dúvidas sobre planos, suporte, faturas e mudança de endereço. Como posso ajudar?
+    (Para encerrar a demonstração, escreva SAIR.)
+  esclarecimento: >
+    Não consegui entender bem o que você precisa. Pode me contar em uma frase?
+    Por exemplo: "minha internet está lenta" ou "quero a segunda via do boleto".
+  fora_escopo: >
+    Esse assunto foge do que eu consigo atender por aqui. Posso ajudar com planos, cobertura,
+    instalação, suporte técnico, faturas e mudança de endereço da Aurora Fibra.
+  aviso_transbordo: >
+    Entendi. Já encaminhei o seu caso para a equipe responsável, com todos os detalhes,
+    e um atendente vai continuar a conversa por aqui. Protocolo: {protocolo}.
+  falha_tecnica: >
+    Tive uma instabilidade para analisar sua mensagem. Já encaminhei para um atendente
+    continuar por aqui. Protocolo: {protocolo}.

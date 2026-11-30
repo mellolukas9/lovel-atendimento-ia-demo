@@ -1,0 +1,92 @@
+# Base de conhecimento da Aurora Fibra (EMPRESA FICTÍCIA, criada só para esta demonstração).
+# Cada item tem um id estável. A IA só pode responder citando ids desta lista, e todo número
+# que aparecer na resposta precisa estar escrito no texto dos itens citados.
+
+empresa:
+  nome: Aurora Fibra
+  descricao: Provedora fictícia de internet por fibra óptica para casas e pequenos negócios.
+  horario_atendimento_humano: segunda a sábado, das 8h às 20h
+
+itens:
+  - id: PLANOS-01
+    categoria: duvida_comercial
+    pergunta: Quais planos de internet vocês têm e quanto custam?
+    tags: [plano, planos, preco, valor, quanto custa, mensalidade, velocidade, mega, contratar]
+    resposta: >
+      Temos três planos residenciais de fibra: 300 Mega por R$ 99,90 por mês,
+      500 Mega por R$ 119,90 por mês e 1 Giga por R$ 159,90 por mês.
+      Todos têm Wi-Fi incluso, sem limite de uso e sem taxa de instalação.
+
+  - id: PLANOS-02
+    categoria: duvida_comercial
+    pergunta: Tem fidelidade ou multa?
+    tags: [fidelidade, multa, contrato, permanencia, prazo minimo]
+    resposta: >
+      Os planos residenciais têm fidelidade de 12 meses. Se o cliente cancelar antes,
+      a multa é proporcional aos meses que faltam para completar os 12 meses.
+
+  - id: COBERTURA-01
+    categoria: duvida_comercial
+    pergunta: Vocês atendem no meu bairro? Como saber se tem cobertura?
+    tags: [cobertura, bairro, endereco, atende, disponivel, regiao, cep]
+    resposta: >
+      Para consultar a cobertura, informe o CEP e o número do endereço.
+      A equipe comercial confirma a disponibilidade e já agenda a instalação.
+
+  - id: INSTALACAO-01
+    categoria: duvida_comercial
+    pergunta: Quanto tempo demora a instalação?
+    tags: [instalacao, instalar, prazo, tecnico, agendar, agendamento, demora]
+    resposta: >
+      Depois da aprovação do cadastro, a instalação é agendada em até 3 dias úteis,
+      de segunda a sábado, com janelas de manhã ou de tarde.
+
+  - id: SUPORTE-01
+    categoria: suporte_tecnico
+    pergunta: Minha internet está lenta, o que eu faço?
+    tags: [lenta, lento, devagar, velocidade baixa, travando, oscilando, wifi fraco]
+    resposta: >
+      Faça este passo a passo: 1) desligue o roteador da tomada por 30 segundos e ligue de novo;
+      2) teste a velocidade com o celular perto do roteador; 3) se puder, teste com um cabo de rede
+      direto no computador. Se depois disso continuar lenta, a equipe técnica faz um teste remoto na linha.
+
+  - id: SUPORTE-02
+    categoria: suporte_tecnico
+    pergunta: Estou sem internet. O que fazer?
+    tags: [sem internet, caiu, parou, nao funciona, offline, luz vermelha, los, sem conexao]
+    resposta: >
+      Veja a luz LOS do aparelho de fibra (ONU). Se ela estiver vermelha, é um problema na fibra
+      e a equipe técnica precisa abrir um chamado. Se estiver apagada, desligue o roteador e a ONU
+      da tomada por 30 segundos e ligue de novo.
+
+  - id: SUPORTE-03
+    categoria: suporte_tecnico
+    pergunta: Como troco a senha do Wi-Fi?
+    tags: [senha, wifi, trocar senha, nome da rede, rede]
+    resposta: >
+      Acesse 192.168.0.1 no navegador conectado à rede, entre com o usuário e a senha
+      da etiqueta do roteador e abra a seção Wireless para trocar o nome e a senha da rede.
+
+  - id: FINANCEIRO-01
+    categoria: financeiro
+    pergunta: Como tiro a segunda via do boleto?
+    tags: [segunda via, boleto, fatura, conta, pagar, pagamento, codigo de barras, pix]
+    resposta: >
+      A segunda via fica no app Aurora Fibra, na aba Faturas, com código de barras e Pix copia e cola.
+      Também é possível pedir aqui informando o CPF do titular.
+
+  - id: FINANCEIRO-02
+    categoria: financeiro
+    pergunta: Qual o vencimento e o que acontece se eu atrasar?
+    tags: [vencimento, atraso, atrasado, juros, multa por atraso, bloqueio, suspensao, dia]
+    resposta: >
+      O cliente escolhe o vencimento entre os dias 5, 10, 15 e 20. Depois do vencimento há multa
+      de 2% e juros de 1% ao mês. Com 15 dias de atraso, a velocidade é reduzida até o pagamento.
+
+  - id: MUDANCA-01
+    categoria: suporte_tecnico
+    pergunta: Vou mudar de endereço. Como levo a internet?
+    tags: [mudanca, mudar, endereco novo, transferir, transferencia, levar]
+    resposta: >
+      A transferência de endereço é gratuita uma vez a cada 12 meses, desde que o novo endereço
+      tenha cobertura. O pedido precisa ser feito pelo titular com pelo menos 5 dias de antecedência.

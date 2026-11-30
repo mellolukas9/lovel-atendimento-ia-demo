@@ -1,0 +1,24 @@
+services:
+  atendimento-demo:
+    build: .
+    container_name: atendimento-demo
+    env_file: .env
+    ports:
+      - "127.0.0.1:8100:8100"   # /registros visível só no próprio PC
+    volumes:
+      - dados_demo:/app/dados-runtime
+    environment:
+      BANCO: /app/dados-runtime/atendimentos.db
+    networks: [padrao, canal]
+    restart: unless-stopped
+
+volumes:
+  dados_demo:
+
+networks:
+  padrao: {}
+  # Rede de um sistema de canal já existente (ex.: o que recebe o WhatsApp), para ele chamar
+  # http://atendimento-demo:8100/mensagem. Ajuste o nome em REDE_CANAL no .env.
+  canal:
+    external: true
+    name: ${REDE_CANAL:-artemisys-motor_default}
