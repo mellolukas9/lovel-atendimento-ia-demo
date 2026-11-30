@@ -284,3 +284,21 @@ def test_banco_antigo_ganha_colunas_novas(tmp_path):
     r = Registro(banco)
     r.salvar({"mensagem": "oi", "acao": "esclarecimento", "tokens_entrada": 5})
     assert r.listar()[0]["tokens_entrada"] == "5"
+
+
+class IAIndefinida(IAFixa):
+    def classificar(self, texto, historico):
+        return Classificacao(categoria="indefinida", urgencia="baixa", sentimento="neutro",
+                             pedido_cancelamento_ou_reembolso=False, resumo="teste")
+
+
+def test_categoria_indefinida_com_itens_na_base_ainda_responde(config):
+    fiel = RespostaIA(coberto_pela_base=True, itens_usados=["PLANOS-01"], resposta="Temos planos de 300 Mega por R$ 99,90.")
+    d = pipe(config, IAIndefinida(fiel)).processar(msg("Oi! Quais planos vocês têm?"))
+    assert d.acao == "respondido"
+
+
+def test_categoria_indefinida_sem_cobertura_pede_esclarecimento(config):
+    vazio = RespostaIA(coberto_pela_base=False, itens_usados=[], resposta="")
+    d = pipe(config, IAIndefinida(vazio)).processar(msg("Oi! Quais planos vocês têm?"))
+    assert d.acao == "esclarecimento"

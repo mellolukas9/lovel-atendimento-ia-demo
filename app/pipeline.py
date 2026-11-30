@@ -118,7 +118,10 @@ class Pipeline:
         if cls.categoria == "fora_escopo":
             return self._finalizar(msg, texto, inicio, acao="fora_escopo", origem="ia", cls=cls,
                                    resposta=self._texto("fora_escopo"), motivo="IA classificou como fora de escopo")
-        if cls.categoria == "indefinida" and not em_andamento:
+        # Categoria indefinida (ou de baixa confiança) não basta para pedir esclarecimento: se a busca
+        # acha itens na base, a redação ainda tenta responder; se ela não confirmar, aí sim pergunta.
+        itens = self._itens_candidatos(analise, conversa)
+        if cls.categoria == "indefinida" and not em_andamento and not itens:
             return self._finalizar(msg, texto, inicio, acao="esclarecimento", origem="ia", cls=cls,
                                    resposta=self._texto("esclarecimento"), motivo="IA não identificou o pedido")
 
@@ -126,7 +129,6 @@ class Pipeline:
         if motivo_humano:
             return self._transbordar(msg, texto, inicio, original=original, motivo=motivo_humano, origem=origem, cls=cls)
 
-        itens = self._itens_candidatos(analise, conversa)
         if not itens:
             if cls.categoria == "indefinida":
                 return self._finalizar(msg, texto, inicio, acao="esclarecimento", origem="ia", cls=cls,

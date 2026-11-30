@@ -144,7 +144,7 @@ cp .env.example .env                                     # coloque a ANTHROPIC_A
 python -m app.cli              # roda os 20 casos com a IA real
 python -m app.cli --offline    # roda sem chave, com o dublê heurístico
 python -m app.cli --mensagem "minha internet caiu"
-pytest                         # 28 testes automatizados, sem rede
+pytest                         # 30 testes automatizados, sem rede
 
 uvicorn app.api:app --port 8100    # API; abra http://localhost:8100/registros
 ```
